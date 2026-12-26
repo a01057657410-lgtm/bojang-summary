@@ -262,7 +262,7 @@
     pdfUrl: '',
     pdfName: '',
     mode: 'summary',
-    chk: { ans: { 1: null, 2: null, 3: null, 4: null, 5: null }, timing: null }
+    chk: { ans: { 1: null, 2: null, 3: null, 4: null, 5: null, 6: null }, timing: null }
   };
 
   /* ── 작은 도구 ─────────────────────────────────── */
@@ -896,26 +896,36 @@
   }
 
   /* ════════════════════════════════════════════════
-     🩺 청약 전 고지 체크 — 표준체 5문항 · 간편심사 3·N·5 자동 판정
+     🩺 청약 전 고지 체크 — 표준체 6문항 · 간편심사 3·0·5 ~ 3·10·5 · 3·10·10 자동 판정
      · 모든 계산은 이 브라우저 메모리에서만 합니다. 저장·전송 0건.
      · 상담 참고용 자가 체크 기준이며, 실제 인수 여부는 보험사 심사 결과를 따릅니다.
      ══════════════════════════════════════════════ */
-  var CHK_DISC = '상담 참고용 자가 체크 기준이며, 실제 인수·가입 가능 여부와 질문 내용은 보험사·상품별 청약서 알릴 의무와 심사 결과를 따릅니다.';
+  var CHK_DISC = '참고용 간이 체크입니다. 보험사·상품마다 세부 고지 문항과 질병 목록(10년 고지·건강고지 포함)이 다르니 청약 전 해당 상품 질문서·약관을 반드시 확인하세요.';
   var CHK_Q = [
     { n: 1, short: '최근 3개월 이내 소견·확정진단·의심소견' },
     { n: 2, short: '최근 1년 이내 질병 추가검사(재검사)' },
     { n: 3, short: '최근 2년 이내 입원·수술(제왕절개 포함)' },
-    { n: 4, short: '최근 5년 이내 6대·중대질환 진단·입원·수술' },
-    { n: 5, short: '최근 5년 이내 7일 이상 치료·30일 이상 투약·입원·수술' }
+    { n: 4, short: '최근 5년 이내 6~7대 중대질환 진단·입원·수술' },
+    { n: 5, short: '최근 5년 이내 7일 이상 치료·30일 이상 투약·입원·수술' },
+    { n: 6, short: '최근 6~10년 이내 3대질병(암·뇌졸중·심근경색) 진단·입원·수술' }
   ];
+  /* 입원·수술을 가장 최근에 받은 시기 — 8개 큰 버튼 + 「6~10년 이내」를 골랐을 때 정확한 연도(선택) */
   var CHK_TIMING = [
-    { key: 'm3', label: '3개월 이내 해당', n: 0.25 },
-    { key: 'y1', label: '1년 이내 해당', n: 1 },
-    { key: 'y2', label: '2년 이내 해당', n: 2 },
-    { key: 'y3', label: '3년 이내 해당', n: 3 },
-    { key: 'y4', label: '4년 이내 해당', n: 4 },
-    { key: 'y5', label: '5년 이내 해당', n: 5 },
-    { key: 'none', label: '5년 초과 / 없음', n: 99 }
+    { key: 'm3', label: '3개월 이내', n: 0.25 },
+    { key: 'y1', label: '1년 이내', n: 1 },
+    { key: 'y2', label: '2년 이내', n: 2 },
+    { key: 'y3', label: '3년 이내', n: 3 },
+    { key: 'y4', label: '4년 이내', n: 4 },
+    { key: 'y5', label: '5년 이내', n: 5 },
+    { key: 'y610', label: '6~10년 이내', n: null, amb: true },
+    { key: 'none', label: '10년 내 없음', n: null, none: true }
+  ];
+  var CHK_TIMING_FINE = [
+    { key: 'y6', label: '6년 전', n: 6 },
+    { key: 'y7', label: '7년 전', n: 7 },
+    { key: 'y8', label: '8년 전', n: 8 },
+    { key: 'y9', label: '9년 전', n: 9 },
+    { key: 'y10', label: '10년 전', n: 10 }
   ];
   /* 3·N·5 — 가운데 N은 상품이 묻는 '최근 N년 입원·수술' 기간 (N이 짧을수록 문턱이 낮고 보험료는 높은 편) */
   var CHK_SIMPLE = [
@@ -923,34 +933,71 @@
     { label: '3·1·5', n: 1, desc: '최근 1년 입원·수술 질문' },
     { label: '3·2·5', n: 2, desc: '최근 2년 입원·수술 질문' },
     { label: '3·3·5', n: 3, desc: '최근 3년 입원·수술 질문' },
-    { label: '3·5·5', n: 5, desc: '최근 5년 입원·수술 질문' }
+    { label: '3·4·5', n: 4, desc: '최근 4년 입원·수술 질문' },
+    { label: '3·5·5', n: 5, desc: '최근 5년 입원·수술 질문' },
+    { label: '3·6·5', n: 6, desc: '최근 6년 입원·수술 질문' },
+    { label: '3·7·5', n: 7, desc: '최근 7년 입원·수술 질문' },
+    { label: '3·8·5', n: 8, desc: '최근 8년 입원·수술 질문' },
+    { label: '3·9·5', n: 9, desc: '최근 9년 입원·수술 질문' },
+    { label: '3·10·5', n: 10, desc: '최근 10년 입원·수술 질문' }
   ];
+  /* 3·10·10 — 입원·수술 10년에 「최근 10년 이내 3대 질병(암·뇌졸중·심근경색)」 질문을 더한 유형 */
+  var CHK_TENTEN = { label: '3·10·10', desc: '10년 입원·수술 + 10년 3대질병(암·뇌졸중·심근경색)' };
   function chkTimingByKey(key) {
-    for (var i = 0; i < CHK_TIMING.length; i++) if (CHK_TIMING[i].key === key) return CHK_TIMING[i];
+    var i;
+    for (i = 0; i < CHK_TIMING.length; i++) if (CHK_TIMING[i].key === key) return CHK_TIMING[i];
+    for (i = 0; i < CHK_TIMING_FINE.length; i++) if (CHK_TIMING_FINE[i].key === key) return CHK_TIMING_FINE[i];
     return null;
   }
-  function chkSimpleTypes(q4, timingKey) {
+  function chkIsSixToTen(tm) { return !!tm && (!!tm.amb || (tm.n !== null && tm.n >= 6 && tm.n <= 10)); }
+  function chkInTenYears(tm) { return !!tm && !tm.none && tm.key !== 'm3'; }
+  /* 유형별 상태
+     ok = 검토 가능 후보 / no = 지금은 해당(주의)
+     diff = 상품별 차이 있음(약관 확인) — 6~10년 사이 정확한 시기에 따라 갈림
+     unknown = 시기 선택 필요 */
+  function chkTypeStatus(n, o) {
+    if (o.q4) return 'no';
+    if (o.tenten && o.q6) return 'no';
+    if (!o.tm) return 'unknown';
+    if (o.tm.none) return 'ok';
+    if (o.tenten) return chkInTenYears(o.tm) ? 'no' : 'ok';
+    if (o.tm.amb) return n <= 5 ? 'ok' : 'diff';
+    return o.tm.n > n ? 'ok' : 'no';
+  }
+  function chkSimpleTypes(a, timingKey) {
     var tm = chkTimingByKey(timingKey);
-    return CHK_SIMPLE.map(function (ty) {
-      var st = 'unknown';
-      if (q4) st = 'no';
-      else if (!tm) st = 'unknown';
-      else if (tm.n > ty.n) st = 'ok';
-      else st = 'no';
-      return { label: ty.label, n: ty.n, desc: ty.desc, st: st };
+    var q4 = a[4] === 'y', q6 = a[6] === 'y';
+    var out = CHK_SIMPLE.map(function (ty) {
+      return {
+        label: ty.label, n: ty.n, desc: ty.desc, base: ty.n <= 5,
+        st: chkTypeStatus(ty.n, { q4: q4, q6: q6, tm: tm, tenten: false })
+      };
     });
+    out.push({
+      label: CHK_TENTEN.label, n: 10, desc: CHK_TENTEN.desc, base: false, tenten: true,
+      st: chkTypeStatus(10, { q4: q4, q6: q6, tm: tm, tenten: true })
+    });
+    return out;
+  }
+  function chkHasStatus(types, st) {
+    if (!types) return false;
+    for (var i = 0; i < types.length; i++) if (types[i].st === st) return true;
+    return false;
   }
   function chkEvaluate() {
     var a = state.chk.ans, t = state.chk.timing;
-    var done = 0; for (var i = 1; i <= 5; i++) if (a[i]) done++;
+    var done = 0; for (var i = 1; i <= 6; i++) if (a[i]) done++;
     var res = { tone: 'wait', title: '', lines: [], types: null, notes: [] };
-    if (done < 5) {
-      res.title = '아직 답하지 않은 질문이 ' + (5 - done) + '개 있습니다';
-      res.lines = ['5개 질문에 모두 예 / 아니오로 답하면 검토 방향을 바로 보여 드립니다.'];
+    if (done < 6) {
+      res.title = '아직 답하지 않은 질문이 ' + (6 - done) + '개 있습니다';
+      res.lines = ['6개 질문에 모두 예 / 아니오로 답하면 검토 방향을 바로 보여 드립니다.'];
       return res;
     }
-    var q1 = a[1] === 'y', q2 = a[2] === 'y', q3 = a[3] === 'y', q4 = a[4] === 'y', q5 = a[5] === 'y';
+    var q1 = a[1] === 'y', q2 = a[2] === 'y', q3 = a[3] === 'y', q4 = a[4] === 'y', q5 = a[5] === 'y', q6 = a[6] === 'y';
     var tm = chkTimingByKey(t);
+    var in10 = chkInTenYears(tm);   /* 시기 선택이 10년 이내(3개월 제외) */
+    var y610 = chkIsSixToTen(tm);   /* 6~10년 사이 입원·수술 */
+    var within5 = !!tm && !tm.none && tm.n !== null && tm.n <= 5;
 
     if (q1) {
       res.tone = 'hold';
@@ -959,14 +1006,14 @@
         '최근 3개월 이내 입원·수술·추가검사 필요 소견, 질병 확정진단·의심소견이 있는 경우입니다.',
         '치료·검사 소견이 끝나고 경과를 확인한 뒤 다시 체크해 주세요. 표준체와 간편심사 모두 최근 3개월 항목을 확인합니다.'
       ];
-      if (t && t !== 'm3') res.notes.push('입원·수술 시기를 「' + tm.label + '」으로 고르셨습니다. 3개월 이내 소견 여부는 실제 진료 기록으로 확인해 주세요.');
+      if (tm && tm.key !== 'm3') res.notes.push('입원·수술 시기를 「' + tm.label + '」으로 고르셨습니다. 3개월 이내 소견 여부는 실제 진료 기록으로 확인해 주세요.');
       return res;
     }
     if (t === 'm3') {
       res.tone = 'hold';
       res.title = '가입 보류 · 지연 검토';
       res.lines = [
-        '간편심사 세부 확인에서 입원·수술 시기를 「3개월 이내 해당」으로 고르셨습니다.',
+        '입원·수술 시기를 「3개월 이내」로 고르셨습니다.',
         '최근 3개월 이내 입원·수술은 표준체·간편심사의 첫 질문에 해당하므로, 경과를 확인한 뒤 다시 체크해 주세요.',
         '1번 질문은 아니오인데 시기 선택은 3개월 이내입니다. 답을 한 번 더 확인해 주세요.'
       ];
@@ -981,40 +1028,61 @@
       ];
       return res;
     }
-    if (q3 && tm && tm.n > 2) {
+    if (q3 && tm && (tm.none || tm.amb || (tm.n !== null && tm.n > 2))) {
       res.tone = 'check';
       res.title = '답을 다시 확인해 주세요';
       res.lines = [
         '3번 질문(최근 2년 이내 입원·수술)은 예인데, 입원·수술 시기를 「' + tm.label + '」으로 고르셨습니다.',
-        '2년 이내에 있었던 입원·수술이면 시기를 「1년 이내 해당」 또는 「2년 이내 해당」에서 골라 주세요.'
+        '3번 질문은 「최근 2년 이내」 입원·수술을 묻습니다. 2년 이내라면 시기를 「1년 이내」 또는 「2년 이내」로, 2년보다 오래전이라면 3번 질문을 「아니오」로 고쳐 주세요.'
       ];
       return res;
     }
-    if (q3 || q4) {
+
+    /* ── 유병자 간편심사형 검토: 입원·수술(10년 이내) · 5년 중대질환 · 6~10년 3대질환 ── */
+    if (q3 || q4 || q6 || in10) {
       res.tone = 'simple';
       res.title = '유병자 간편심사형 검토';
       if (q4) {
-        res.lines.push('최근 5년 이내 중대질환 이력이 있습니다. 간편심사 3·N·5는 유형 모두가 「최근 5년 이내 중대질환」 질문을 확인합니다.');
-        res.notes.push('5년이 지난 시점인지, 중대질환을 묻지 않는 상품·보험사별 심사 결과를 함께 확인해 주세요.');
-      } else {
-        res.lines.push('최근 3개월 이내 소견은 없고, 최근 2년 이내 입원·수술 이력이 있습니다.');
-        res.notes.push(t ? '고르신 시기보다 확인 기간(N년)이 짧은 유형이 후보입니다. N이 짧을수록 가입 문턱은 낮고 보험료는 높은 편입니다.' : '아래 「간편심사 세부 확인」에서 입원·수술 시기를 고르면 지금 답이 걸리지 않는 유형을 표시해 드립니다. 3·N·5의 N은 상품이 묻는 입원·수술 기간입니다.');
+        res.lines.push('최근 5년 이내 중대질환(6~7대 질병) 이력이 있습니다. 간편심사 3·N·5와 3·10·10 모두 「최근 5년 이내 중대질환」 질문을 확인합니다.');
       }
-      res.types = chkSimpleTypes(q4, t);
-      res.notes.push('「검토 가능 후보」는 그 유형의 입원·수술 질문에 답이 걸리지 않는다는 뜻이고, 「지금은 해당」은 질문에 ‘예’가 된다는 뜻입니다.');
+      if (q6) {
+        res.lines.push('6~10년 사이 3대 질병(암·뇌졸중·심근경색) 이력이 있습니다. 3·N·5 계열은 중대질환을 최근 5년만 묻지만, 3·10·10 상품은 「최근 10년 이내 3대 질병」도 묻습니다.');
+      }
+      if (q3 || within5) {
+        res.lines.push(q3
+          ? '최근 3개월 이내 소견은 없고, 최근 2년 이내 입원·수술 이력이 있습니다.'
+          : '최근 3개월 이내 소견은 없고, 입원·수술이 5년 이내(3~5년 전)에 있었습니다.');
+      } else if (y610) {
+        res.lines.push(tm.amb
+          ? '최근 3개월 이내 소견은 없고, 입원·수술이 6~10년 사이에 있었습니다. 「6~10년 이내 입원·수술」을 묻는 3·6·5 ~ 3·10·5(초경증·10년 고지형)가 새 후보가 됩니다.'
+          : '최근 3개월 이내 소견은 없고, 입원·수술이 「' + tm.label + '」에 있었습니다.');
+      } else if (tm && tm.none) {
+        res.lines.push('10년 내 입원·수술은 없다고 고르셨습니다. 5년 이내 중대질환(또는 6~10년 3대 질병) 이력만 확인된 경우입니다.');
+      } else if (!q4 && !q6) {
+        res.lines.push('최근 3개월 이내 소견은 없고, 확인이 필요한 입원·수술 이력이 있습니다.');
+      }
+      res.types = chkSimpleTypes(a, t);
+      res.notes.push('「검토 가능 후보」는 그 유형의 질문에 답이 걸리지 않는다는 뜻, 「지금은 해당」은 질문에 ‘예’가 된다는 뜻입니다.');
+      if (chkHasStatus(res.types, 'diff')) res.notes.push('「상품별 차이 있음」은 6~10년 사이 어느 해에 있었는지에 따라 ‘후보’와 ‘지금은 해당’이 갈리는 유형입니다. 정확한 시기(6년 전 ~ 10년 전)를 고르거나 해당 상품 질문서·약관으로 확인해 주세요.');
+      res.notes.push('3·10·10은 입원·수술 10년에 3대 질병(암·뇌졸중·심근경색) 10년 고지를 더한 유형입니다(예: 현대해상 간편한 3·10·10). 3·N·5·3·10·10 표기는 업계 표기이며, 보험사·상품마다 질문 문구·기간·질병 목록(6대·7대 질병 포함)이 다를 수 있습니다.');
+      if (within5) res.notes.push('입원·수술이 5년을 지나면 3·6·5 이상(6~10년 고지형)도 후보가 됩니다. 10년 고지형은 5년 고지형(3·5·5)보다 보험료가 낮은 편입니다.');
+      if (!tm) res.notes.push('아래 「입원·수술 시기 확인」에서 가장 최근 입원·수술 시기를 고르면 지금 답이 걸리지 않는 유형을 표시해 드립니다. 3·N·5의 N은 상품이 묻는 입원·수술 기간입니다.');
       if (q2 || q5) res.notes.push('최근 1년 추가검사, 5년 이내 7일 이상 치료·30일 이상 투약 항목은 간편심사 표준 질문에는 없는 항목입니다. 다만 상품에 따라 질문이 다를 수 있습니다.');
-      res.notes.push('3·N·5 표기는 업계에서 쓰는 표기이며, 같은 표기라도 보험사·상품별 질문 문구와 기간이 다를 수 있습니다.');
+      if (within5 && a[5] === 'n') res.notes.push('5번 질문(최근 5년 이내 7일 이상 치료·30일 이상 투약·입원·수술)은 아니오인데, 입원·수술 시기를 5년 이내로 고르셨습니다. 두 답을 한 번 더 확인해 주세요.');
+      if ((q4 || q6) && tm && tm.none) res.notes.push('중대질환 이력이 있는데 입원·수술 시기를 「10년 내 없음」으로 고르셨습니다. 진단만 받고 입원·수술은 없었다면 그대로 두셔도 됩니다.');
       return res;
     }
+
     if (!q2 && !q5) {
       res.tone = 'ok';
       res.title = '표준체(일반심사) 검토 가능';
       res.lines = [
-        '5개 질문 모두 해당하지 않습니다. 표준체(일반심사) 상품을 먼저 검토해 보세요.',
+        '6개 질문 모두 해당하지 않습니다. 표준체(일반심사) 상품을 먼저 검토해 보세요.',
         '실제 청약서의 모든 알릴 의무 항목(진찰·검사·투약 등 포함)에는 사실대로 답해야 합니다.'
       ];
       return res;
     }
+
     res.tone = 'stdcheck';
     res.title = '표준체는 추가 확인 · 간편심사도 검토 가능';
     var hit = [];
@@ -1022,13 +1090,19 @@
     if (q5) hit.push('최근 5년 이내 7일 이상 치료·30일 이상 투약');
     res.lines = [
       hit.join(' · ') + ' 항목에 해당(예)가 있습니다. 표준체(일반심사)는 이 항목도 확인하므로 인수 결과가 달라질 수 있습니다.',
-      '간편심사 3·N·5의 표준 질문에는 이 두 항목이 없어, 표준체가 어렵다면 간편심사형도 함께 검토해 보세요.'
+      '간편심사 3·N·5 ~ 3·10·5의 표준 질문에는 이 두 항목이 없어, 표준체가 어렵다면 간편심사형도 함께 검토해 보세요.'
     ];
     res.notes.push('상품에 따라 간편심사에서도 이 항목을 물을 수 있으니 청약서 질문을 확인해 주세요.');
+    if (tm && tm.none) {
+      res.types = chkSimpleTypes(a, t);
+      res.notes.push('입원·수술이 10년 내 없다면 3·0·5 ~ 3·10·5는 모두 검토 가능 후보입니다(5년 이내 중대질환·6~10년 3대 질병 없음 기준).');
+    } else if (!tm) {
+      res.notes.push('아래 「입원·수술 시기 확인」에서 가장 최근 입원·수술 시기를 고르면 3·0·5 ~ 3·10·5 중 후보 유형을 표시해 드립니다.');
+    }
     return res;
   }
   function chkStatusText(st) {
-    return st === 'ok' ? '검토 가능 후보' : st === 'no' ? '지금은 해당' : '시기 선택 필요';
+    return st === 'ok' ? '검토 가능 후보' : st === 'no' ? '지금은 해당(주의)' : st === 'diff' ? '상품별 차이 있음' : '시기 선택 필요';
   }
   function renderCheck() {
     var btns = document.querySelectorAll('#panelCheck .qbtn');
@@ -1040,6 +1114,9 @@
     for (var j = 0; j < tbtns.length; j++) {
       tbtns[j].setAttribute('aria-pressed', state.chk.timing === tbtns[j].getAttribute('data-t') ? 'true' : 'false');
     }
+    var tmSel = chkTimingByKey(state.chk.timing);
+    var fine = id('timingFine');
+    if (fine) fine.hidden = !(tmSel && (tmSel.amb || (tmSel.n !== null && tmSel.n >= 6 && tmSel.n <= 10)));
     var box = id('chkResult');
     if (!box) return;
     var r = chkEvaluate();
@@ -1050,8 +1127,10 @@
     r.lines.forEach(function (l) { h += '<p>' + esc(l) + '</p>'; });
     h += '</div>';
     if (r.types) {
-      h += '<ul class="simplist" aria-label="간편심사 3·N·5 유형별 확인">';
+      h += '<ul class="simplist" aria-label="간편심사 3·N·5 ~ 3·10·5 · 3·10·10 유형별 확인">';
       r.types.forEach(function (ty) {
+        if (ty.label === '3·6·5') h += '<li class="simp-head">10년 고지형 · 초경증 (최근 6~10년 입원·수술)</li>';
+        if (ty.tenten) h += '<li class="simp-head">10년 질환 고지형 (질병 고지 10년)</li>';
         h += '<li class="simprow ' + ty.st + '">' +
           '<span class="simp-ty">' + esc(ty.label) + '</span>' +
           '<span class="simp-desc">' + esc(ty.desc) + '</span>' +
@@ -2764,7 +2843,7 @@
     });
     id('chkCopy').addEventListener('click', function () { copyText(chkText(), '결과를 복사했습니다'); });
     id('chkReset').addEventListener('click', function () {
-      state.chk = { ans: { 1: null, 2: null, 3: null, 4: null, 5: null }, timing: null };
+      state.chk = { ans: { 1: null, 2: null, 3: null, 4: null, 5: null, 6: null }, timing: null };
       renderCheck();
       toast('결과를 초기화했습니다');
     });
@@ -2812,6 +2891,8 @@
       renderCheck: renderCheck,
       chkEvaluate: chkEvaluate,
       chkText: chkText,
+      chkSimpleTypes: chkSimpleTypes,
+      chkStatusText: chkStatusText,
       coreCheckRows: coreCheckRows
     };
   }
