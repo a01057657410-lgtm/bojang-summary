@@ -260,7 +260,9 @@
     posterName: '',
     posterBreaks: [],
     pdfUrl: '',
-    pdfName: ''
+    pdfName: '',
+    mode: 'summary',
+    chk: { ans: { 1: null, 2: null, 3: null, 4: null, 5: null }, timing: null }
   };
 
   /* ── 작은 도구 ─────────────────────────────────── */
@@ -750,9 +752,10 @@
           state.rows.push(it);
           var nest = it.depth > 0 ? '<span class="nest" aria-hidden="true">' + new Array(it.depth + 1).join('↳') + '</span>' : '';
           var chips = coChipsHTML(it);
+          var cb = covBadgeFor(it);
           rows += '<div class="covwrap">' +
               '<div class="cov' + (it.depth ? ' d' + it.depth : '') + '" role="button" tabindex="0" data-i="' + idx + '" aria-expanded="false">' +
-                '<span class="cov-name">' + nest + esc(it.label) + (it.relNote ? '<span class="cov-rel">(' + esc(it.relNote) + ')</span>' : '') +
+                '<span class="cov-name">' + nest + esc(it.label) + (cb ? '<span class="ck-badge cov-badge ck-' + cb.k + '">' + esc(cb.t) + '</span>' : '') + (it.relNote ? '<span class="cov-rel">(' + esc(it.relNote) + ')</span>' : '') +
                   (chips ? '<span class="cov-cos">' + chips + '</span>' : '') +
                 '</span>' +
                 '<span class="cov-amt">' + esc(it.amountText) + '</span>' +
@@ -786,6 +789,338 @@
       }
     });
     id('summarySections').innerHTML = html;
+  }
+
+  /* ════════════════════════════════════════════════
+     핵심 보장 한눈에 점검 배지 (참고 기준 · 화면 표시용)
+     · 실손의료비 ............ 가입 있으면 '가입 확인' / 없으면 '미가입'
+     · 일반암 진단비 ......... 5,000만 원 이상 '충분' / 1~4,999만 '점검' / 0원 '미가입'
+     · 유사암 진단비 ......... 1,000만 원 이상 '충분' / 1~999만 '점검' / 0원 '미가입'
+     · 뇌혈관·허혈성심장 진단비 . 각 2,000만 원 이상 '충분' / 1~1,999만 '점검' / 0원 '미가입'
+     · 질병·상해 수술비 ...... 있으면 '가입 확인' / 없으면 '미가입'
+     ════════════════════════════════════════════════ */
+  var CORE_HI = { '일반암': 50000000, '유사암': 10000000, '뇌혈관질환': 20000000, '허혈성심장질환': 20000000 };
+  var CORE_NAMES = {
+    '일반암': '일반암 진단비',
+    '유사암': '유사암 진단비',
+    '뇌혈관질환': '뇌혈관질환 진단비',
+    '허혈성심장질환': '허혈성심장질환 진단비'
+  };
+  function gradeBadge(total, hi) {
+    if (!(total > 0)) return { k: 'none', t: '미가입' };
+    if (total >= hi) return { k: 'good', t: '충분' };
+    return { k: 'warn', t: '점검' };
+  }
+  function sumItemsByKey(sum) {
+    var map = {};
+    (sum.sections || []).forEach(function (sec) {
+      (sec.blocks || []).forEach(function (bl) {
+        (bl.items || []).forEach(function (it) {
+          if (!map[it.key] || (it.total || 0) > (map[it.key].total || 0)) map[it.key] = it;
+        });
+      });
+    });
+    return map;
+  }
+  function coreCheckRows(sum) {
+    var map = sumItemsByKey(sum);
+    var root = (sum.sections || []).filter(function (s) { return s.key === 'root'; })[0];
+    var silCount = 0;
+    if (root) (root.blocks || []).forEach(function (bl) { silCount += (bl.items || []).length; });
+    var gens = (sum.silsonGens || []).join(' · ');
+    var rows = [];
+    rows.push({
+      name: '실손의료비',
+      sub: silCount ? (gens ? gens + ' 실손' : '가입 있음') : '보장분석지에 표시 없음',
+      amt: '',
+      badge: silCount ? { k: 'info', t: '가입 확인' } : { k: 'none', t: '미가입' }
+    });
+    function diagRow(key, fallbackKeys, fallbackLabel) {
+      var it = map[key];
+      var total = it ? (it.total || 0) : 0;
+      var useFb = false;
+      if (!it && fallbackKeys) {
+        fallbackKeys.forEach(function (fk) {
+          if (map[fk] && (map[fk].total || 0) > total) { total = map[fk].total || 0; useFb = true; }
+        });
+      }
+      return {
+        name: CORE_NAMES[key],
+        sub: useFb ? fallbackLabel + ' 기준' : '',
+        amt: total > 0 ? P.fmtAmount(total) + '원' : '0원',
+        badge: gradeBadge(total, CORE_HI[key])
+      };
+    }
+    rows.push(diagRow('일반암'));
+    rows.push(diagRow('유사암'));
+    rows.push(diagRow('뇌혈관질환', ['뇌졸중', '뇌출혈'], '뇌졸중·뇌출혈'));
+    rows.push(diagRow('허혈성심장질환', ['급성심근경색증'], '급성심근경색'));
+    var js = map['질병수술비'] ? (map['질병수술비'].total || 0) : 0;
+    var ss = map['상해수술비'] ? (map['상해수술비'].total || 0) : 0;
+    var bits = [];
+    if (js > 0) bits.push('질병 ' + P.fmtAmount(js) + '원');
+    if (ss > 0) bits.push('상해 ' + P.fmtAmount(ss) + '원');
+    rows.push({
+      name: '질병 · 상해 수술비',
+      sub: bits.length ? bits.join(' · ') : '보장분석지에 표시 없음',
+      amt: '',
+      badge: (js > 0 || ss > 0) ? { k: 'info', t: '가입 확인' } : { k: 'none', t: '미가입' }
+    });
+    return rows;
+  }
+  function covBadgeFor(it) {
+    if (it.key === '질병수술비' || it.key === '상해수술비') return { k: 'info', t: '가입 확인' };
+    if (!CORE_HI[it.key]) return null;
+    return gradeBadge(it.total, CORE_HI[it.key]);
+  }
+  function renderCoreCheck() {
+    var box = id('coreCheck');
+    if (!box) return;
+    var sum = state.sum;
+    if (!sum || !sum.sections || !sum.sections.length) { box.hidden = true; return; }
+    var rows = coreCheckRows(sum);
+    var h = '<h2 class="ck-title"><span aria-hidden="true">🩺</span> 핵심 보장 한눈에 점검</h2>' +
+      '<p class="ck-sub">보장분석지에 적힌 가입금액 기준으로 빠르게 표시했습니다</p>' +
+      '<ul class="ck-list">';
+    rows.forEach(function (r) {
+      h += '<li class="ck-row">' +
+        '<span class="ck-main"><span class="ck-name">' + esc(r.name) + '</span>' +
+          (r.sub ? '<span class="ck-subtxt">' + esc(r.sub) + '</span>' : '') + '</span>' +
+        (r.amt ? '<span class="ck-amt">' + esc(r.amt) + '</span>' : '') +
+        '<span class="ck-badge ck-' + r.badge.k + '">' + esc(r.badge.t) + '</span>' +
+      '</li>';
+    });
+    h += '</ul><p class="ck-note">※ 점검 배지는 일반적인 상담 참고 기준이며, 실제 적정 보장 금액은 나이·소득·기존 병력에 따라 다릅니다.</p>';
+    box.innerHTML = h;
+    box.hidden = false;
+  }
+
+  /* ════════════════════════════════════════════════
+     🩺 청약 전 고지 체크 — 표준체 5문항 · 간편심사 3·N·5 자동 판정
+     · 모든 계산은 이 브라우저 메모리에서만 합니다. 저장·전송 0건.
+     · 상담 참고용 자가 체크 기준이며, 실제 인수 여부는 보험사 심사 결과를 따릅니다.
+     ══════════════════════════════════════════════ */
+  var CHK_DISC = '상담 참고용 자가 체크 기준이며, 실제 인수·가입 가능 여부와 질문 내용은 보험사·상품별 청약서 알릴 의무와 심사 결과를 따릅니다.';
+  var CHK_Q = [
+    { n: 1, short: '최근 3개월 이내 소견·확정진단·의심소견' },
+    { n: 2, short: '최근 1년 이내 질병 추가검사(재검사)' },
+    { n: 3, short: '최근 2년 이내 입원·수술(제왕절개 포함)' },
+    { n: 4, short: '최근 5년 이내 6대·중대질환 진단·입원·수술' },
+    { n: 5, short: '최근 5년 이내 7일 이상 치료·30일 이상 투약·입원·수술' }
+  ];
+  var CHK_TIMING = [
+    { key: 'm3', label: '3개월 이내 해당', n: 0.25 },
+    { key: 'y1', label: '1년 이내 해당', n: 1 },
+    { key: 'y2', label: '2년 이내 해당', n: 2 },
+    { key: 'y3', label: '3년 이내 해당', n: 3 },
+    { key: 'y4', label: '4년 이내 해당', n: 4 },
+    { key: 'y5', label: '5년 이내 해당', n: 5 },
+    { key: 'none', label: '5년 초과 / 없음', n: 99 }
+  ];
+  /* 3·N·5 — 가운데 N은 상품이 묻는 '최근 N년 입원·수술' 기간 (N이 짧을수록 문턱이 낮고 보험료는 높은 편) */
+  var CHK_SIMPLE = [
+    { label: '3·0·5', n: 0, desc: '입원·수술 질문 없음' },
+    { label: '3·1·5', n: 1, desc: '최근 1년 입원·수술 질문' },
+    { label: '3·2·5', n: 2, desc: '최근 2년 입원·수술 질문' },
+    { label: '3·3·5', n: 3, desc: '최근 3년 입원·수술 질문' },
+    { label: '3·5·5', n: 5, desc: '최근 5년 입원·수술 질문' }
+  ];
+  function chkTimingByKey(key) {
+    for (var i = 0; i < CHK_TIMING.length; i++) if (CHK_TIMING[i].key === key) return CHK_TIMING[i];
+    return null;
+  }
+  function chkSimpleTypes(q4, timingKey) {
+    var tm = chkTimingByKey(timingKey);
+    return CHK_SIMPLE.map(function (ty) {
+      var st = 'unknown';
+      if (q4) st = 'no';
+      else if (!tm) st = 'unknown';
+      else if (tm.n > ty.n) st = 'ok';
+      else st = 'no';
+      return { label: ty.label, n: ty.n, desc: ty.desc, st: st };
+    });
+  }
+  function chkEvaluate() {
+    var a = state.chk.ans, t = state.chk.timing;
+    var done = 0; for (var i = 1; i <= 5; i++) if (a[i]) done++;
+    var res = { tone: 'wait', title: '', lines: [], types: null, notes: [] };
+    if (done < 5) {
+      res.title = '아직 답하지 않은 질문이 ' + (5 - done) + '개 있습니다';
+      res.lines = ['5개 질문에 모두 예 / 아니오로 답하면 검토 방향을 바로 보여 드립니다.'];
+      return res;
+    }
+    var q1 = a[1] === 'y', q2 = a[2] === 'y', q3 = a[3] === 'y', q4 = a[4] === 'y', q5 = a[5] === 'y';
+    var tm = chkTimingByKey(t);
+
+    if (q1) {
+      res.tone = 'hold';
+      res.title = '가입 보류 · 지연 검토';
+      res.lines = [
+        '최근 3개월 이내 입원·수술·추가검사 필요 소견, 질병 확정진단·의심소견이 있는 경우입니다.',
+        '치료·검사 소견이 끝나고 경과를 확인한 뒤 다시 체크해 주세요. 표준체와 간편심사 모두 최근 3개월 항목을 확인합니다.'
+      ];
+      if (t && t !== 'm3') res.notes.push('입원·수술 시기를 「' + tm.label + '」으로 고르셨습니다. 3개월 이내 소견 여부는 실제 진료 기록으로 확인해 주세요.');
+      return res;
+    }
+    if (t === 'm3') {
+      res.tone = 'hold';
+      res.title = '가입 보류 · 지연 검토';
+      res.lines = [
+        '간편심사 세부 확인에서 입원·수술 시기를 「3개월 이내 해당」으로 고르셨습니다.',
+        '최근 3개월 이내 입원·수술은 표준체·간편심사의 첫 질문에 해당하므로, 경과를 확인한 뒤 다시 체크해 주세요.',
+        '1번 질문은 아니오인데 시기 선택은 3개월 이내입니다. 답을 한 번 더 확인해 주세요.'
+      ];
+      return res;
+    }
+    if (!q3 && (t === 'y1' || t === 'y2')) {
+      res.tone = 'check';
+      res.title = '답을 다시 확인해 주세요';
+      res.lines = [
+        '입원·수술 시기를 「' + tm.label + '」으로 골랐는데, 3번 질문(최근 2년 이내 입원·수술)은 아니오로 답하셨습니다.',
+        '두 답 중 맞는 쪽으로 고친 뒤 결과를 확인해 주세요.'
+      ];
+      return res;
+    }
+    if (q3 && tm && tm.n > 2) {
+      res.tone = 'check';
+      res.title = '답을 다시 확인해 주세요';
+      res.lines = [
+        '3번 질문(최근 2년 이내 입원·수술)은 예인데, 입원·수술 시기를 「' + tm.label + '」으로 고르셨습니다.',
+        '2년 이내에 있었던 입원·수술이면 시기를 「1년 이내 해당」 또는 「2년 이내 해당」에서 골라 주세요.'
+      ];
+      return res;
+    }
+    if (q3 || q4) {
+      res.tone = 'simple';
+      res.title = '유병자 간편심사형 검토';
+      if (q4) {
+        res.lines.push('최근 5년 이내 중대질환 이력이 있습니다. 간편심사 3·N·5는 유형 모두가 「최근 5년 이내 중대질환」 질문을 확인합니다.');
+        res.notes.push('5년이 지난 시점인지, 중대질환을 묻지 않는 상품·보험사별 심사 결과를 함께 확인해 주세요.');
+      } else {
+        res.lines.push('최근 3개월 이내 소견은 없고, 최근 2년 이내 입원·수술 이력이 있습니다.');
+        res.notes.push(t ? '고르신 시기보다 확인 기간(N년)이 짧은 유형이 후보입니다. N이 짧을수록 가입 문턱은 낮고 보험료는 높은 편입니다.' : '아래 「간편심사 세부 확인」에서 입원·수술 시기를 고르면 지금 답이 걸리지 않는 유형을 표시해 드립니다. 3·N·5의 N은 상품이 묻는 입원·수술 기간입니다.');
+      }
+      res.types = chkSimpleTypes(q4, t);
+      res.notes.push('「검토 가능 후보」는 그 유형의 입원·수술 질문에 답이 걸리지 않는다는 뜻이고, 「지금은 해당」은 질문에 ‘예’가 된다는 뜻입니다.');
+      if (q2 || q5) res.notes.push('최근 1년 추가검사, 5년 이내 7일 이상 치료·30일 이상 투약 항목은 간편심사 표준 질문에는 없는 항목입니다. 다만 상품에 따라 질문이 다를 수 있습니다.');
+      res.notes.push('3·N·5 표기는 업계에서 쓰는 표기이며, 같은 표기라도 보험사·상품별 질문 문구와 기간이 다를 수 있습니다.');
+      return res;
+    }
+    if (!q2 && !q5) {
+      res.tone = 'ok';
+      res.title = '표준체(일반심사) 검토 가능';
+      res.lines = [
+        '5개 질문 모두 해당하지 않습니다. 표준체(일반심사) 상품을 먼저 검토해 보세요.',
+        '실제 청약서의 모든 알릴 의무 항목(진찰·검사·투약 등 포함)에는 사실대로 답해야 합니다.'
+      ];
+      return res;
+    }
+    res.tone = 'stdcheck';
+    res.title = '표준체는 추가 확인 · 간편심사도 검토 가능';
+    var hit = [];
+    if (q2) hit.push('최근 1년 이내 추가검사');
+    if (q5) hit.push('최근 5년 이내 7일 이상 치료·30일 이상 투약');
+    res.lines = [
+      hit.join(' · ') + ' 항목에 해당(예)가 있습니다. 표준체(일반심사)는 이 항목도 확인하므로 인수 결과가 달라질 수 있습니다.',
+      '간편심사 3·N·5의 표준 질문에는 이 두 항목이 없어, 표준체가 어렵다면 간편심사형도 함께 검토해 보세요.'
+    ];
+    res.notes.push('상품에 따라 간편심사에서도 이 항목을 물을 수 있으니 청약서 질문을 확인해 주세요.');
+    return res;
+  }
+  function chkStatusText(st) {
+    return st === 'ok' ? '검토 가능 후보' : st === 'no' ? '지금은 해당' : '시기 선택 필요';
+  }
+  function renderCheck() {
+    var btns = document.querySelectorAll('#panelCheck .qbtn');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      b.setAttribute('aria-pressed', state.chk.ans[b.getAttribute('data-q')] === b.getAttribute('data-v') ? 'true' : 'false');
+    }
+    var tbtns = document.querySelectorAll('#panelCheck .tbtn');
+    for (var j = 0; j < tbtns.length; j++) {
+      tbtns[j].setAttribute('aria-pressed', state.chk.timing === tbtns[j].getAttribute('data-t') ? 'true' : 'false');
+    }
+    var box = id('chkResult');
+    if (!box) return;
+    var r = chkEvaluate();
+    var h = '<div class="cres cres-' + r.tone + '">' +
+      '<span class="cres-kick">자동 판정 · 상담 참고용</span>' +
+      '<h3>' + esc(r.title) + '</h3>' +
+      '<div class="cres-body">';
+    r.lines.forEach(function (l) { h += '<p>' + esc(l) + '</p>'; });
+    h += '</div>';
+    if (r.types) {
+      h += '<ul class="simplist" aria-label="간편심사 3·N·5 유형별 확인">';
+      r.types.forEach(function (ty) {
+        h += '<li class="simprow ' + ty.st + '">' +
+          '<span class="simp-ty">' + esc(ty.label) + '</span>' +
+          '<span class="simp-desc">' + esc(ty.desc) + '</span>' +
+          '<span class="simp-st">' + esc(chkStatusText(ty.st)) + '</span>' +
+        '</li>';
+      });
+      h += '</ul>';
+    }
+    if (r.notes.length) {
+      h += '<div class="notes">';
+      r.notes.forEach(function (n) { h += '<p>※ ' + esc(n) + '</p>'; });
+      h += '</div>';
+    }
+    h += '</div>';
+    box.innerHTML = h;
+  }
+  function chkText() {
+    var a = state.chk.ans, r = chkEvaluate();
+    var lines = ['[청약 전 고지 체크 결과]'];
+    CHK_Q.forEach(function (q) {
+      var v = a[q.n];
+      lines.push('• ' + q.short + ': ' + (v === 'y' ? '예' : v === 'n' ? '아니오' : '미응답'));
+    });
+    var tm = chkTimingByKey(state.chk.timing);
+    lines.push('• 입원·수술 시기(선택): ' + (tm ? tm.label : '선택 안 함'));
+    lines.push('');
+    lines.push('▶ ' + r.title);
+    r.lines.forEach(function (l) { lines.push('- ' + l); });
+    if (r.types) {
+      lines.push('');
+      r.types.forEach(function (ty) { lines.push('· ' + ty.label + ' (' + ty.desc + '): ' + chkStatusText(ty.st)); });
+    }
+    if (r.notes.length) {
+      lines.push('');
+      r.notes.forEach(function (n) { lines.push('※ ' + n); });
+    }
+    lines.push('');
+    lines.push(CHK_DISC);
+    return lines.join('\n');
+  }
+  function copyText(txt, okMsg) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.left = '0'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      toast(ok ? okMsg : '복사가 안 되면 결과를 길게 눌러 직접 복사해 주세요');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { toast(okMsg); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+  function setMode(m) {
+    var chk = m === 'check';
+    state.mode = chk ? 'check' : 'summary';
+    id('panelSummary').hidden = chk;
+    id('panelCheck').hidden = !chk;
+    var b1 = id('modeSummary'), b2 = id('modeCheck');
+    b1.classList.toggle('on', !chk); b2.classList.toggle('on', chk);
+    b1.setAttribute('aria-selected', !chk ? 'true' : 'false');
+    b2.setAttribute('aria-selected', chk ? 'true' : 'false');
+    window.scrollTo(0, 0);
   }
 
   /* ── 보험사별로 보기 ─────────────────────────── */
@@ -900,6 +1235,7 @@
   function renderResult() {
     renderWho();
     renderStats();
+    renderCoreCheck();
     renderSections();
     renderInsurers();
     renderAllContracts();
@@ -2411,6 +2747,28 @@
     id('btnAll').addEventListener('click', function () { setAllOpen(!state.allOpen); });
     id('tabSimple').addEventListener('click', function () { setView('simple'); });
     id('tabInsurer').addEventListener('click', function () { setView('insurer'); });
+
+    /* 기능 탭: 📋 보장분석 요약 | 🩺 청약 전 고지 체크 */
+    id('modeSummary').addEventListener('click', function () { setMode('summary'); });
+    id('modeCheck').addEventListener('click', function () { setMode('check'); });
+    var chkPanel = id('panelCheck');
+    if (chkPanel) chkPanel.addEventListener('click', function (e) {
+      var qb = e.target.closest ? e.target.closest('.qbtn') : null;
+      if (qb) {
+        state.chk.ans[qb.getAttribute('data-q')] = qb.getAttribute('data-v');
+        renderCheck();
+        return;
+      }
+      var tb = e.target.closest ? e.target.closest('.tbtn') : null;
+      if (tb) { state.chk.timing = tb.getAttribute('data-t'); renderCheck(); return; }
+    });
+    id('chkCopy').addEventListener('click', function () { copyText(chkText(), '결과를 복사했습니다'); });
+    id('chkReset').addEventListener('click', function () {
+      state.chk = { ans: { 1: null, 2: null, 3: null, 4: null, 5: null }, timing: null };
+      renderCheck();
+      toast('결과를 초기화했습니다');
+    });
+    renderCheck();
     id('posterClose').addEventListener('click', closePosterModal);
     id('posterModal').addEventListener('click', function (e) { if (e.target === id('posterModal')) closePosterModal(); });
     id('coClose').addEventListener('click', closeCoModal);
@@ -2449,7 +2807,12 @@
       buildPrintArea: buildPrintArea,
       applyTheme: applyTheme,
       themes: THEMES,
-      guide: SILSON_GUIDE
+      guide: SILSON_GUIDE,
+      setMode: setMode,
+      renderCheck: renderCheck,
+      chkEvaluate: chkEvaluate,
+      chkText: chkText,
+      coreCheckRows: coreCheckRows
     };
   }
 

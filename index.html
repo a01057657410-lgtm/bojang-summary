@@ -32,6 +32,12 @@
     </div>
   </header>
 
+  <!-- ───────────── 기능 탭: 보장분석 요약 | 청약 전 고지 체크 ───────────── -->
+  <nav class="modetabs" id="modeTabs" role="tablist" aria-label="기능 고르기">
+    <button class="mtab on" id="modeSummary" type="button" role="tab" aria-selected="true" aria-controls="panelSummary" data-mode="summary">📋 보장분석 요약</button>
+    <button class="mtab" id="modeCheck" type="button" role="tab" aria-selected="false" aria-controls="panelCheck" data-mode="check">🩺 청약 전 고지 체크</button>
+  </nav>
+
   <!-- ───────────── 색상 테마 고르기 ───────────── -->
   <section class="themebar" aria-label="색상 테마 고르기">
     <div class="tbar-head">
@@ -41,7 +47,7 @@
     <div class="tbar-grid" id="themeChips" role="group" aria-label="색상 테마 선택"></div>
   </section>
 
-  <main>
+  <main id="panelSummary" role="tabpanel" aria-labelledby="modeSummary">
     <!-- ───────────── 1. 업로드 화면 ───────────── -->
     <section id="uploadView">
       <div id="dropzone" class="drop" tabindex="0" role="button" aria-label="KB 보장분석 PDF 올리기">
@@ -93,6 +99,7 @@
 
       <!-- 간단히 : 대시보드형 한 장 핵심 요약 -->
       <div id="viewSimple" class="viewpane" role="tabpanel" aria-labelledby="tabSimple">
+        <section class="card ckcard" id="coreCheck" hidden aria-label="핵심 보장 한눈에 점검"></section>
         <div id="summarySections"></div>
 
         <section class="card allcontracts" id="allSection">
@@ -123,6 +130,80 @@
       </div>
     </section>
   </main>
+
+  <!-- ───────────── 청약 전 고지 체크 (기기 안에서만 계산 · 저장·전송 없음) ───────────── -->
+  <section id="panelCheck" role="tabpanel" aria-labelledby="modeCheck" hidden>
+    <div class="card chk-intro">
+      <h2 id="chkTitle"><span aria-hidden="true">🩺</span> 청약 전 고지 체크</h2>
+      <p class="chk-lead">5개 질문에 <b>예 / 아니오</b>로 답하면 <b>표준체 · 간편심사(3·N·5)</b> 검토 방향을 바로 보여 드립니다.</p>
+      <p class="chk-lock"><span aria-hidden="true">🔒</span> 답한 내용은 이 기기 화면에서만 계산되고, 어디에도 저장·전송되지 않습니다</p>
+    </div>
+
+    <ol class="qlist" id="qList">
+      <li class="qcard" data-q="1">
+        <div class="q-period">최근 <b>3개월</b> 이내</div>
+        <p class="q-text">입원·수술·추가검사(재검사) 필요 소견, 질병 확정진단, 질병 의심소견이 있나요?</p>
+        <div class="q-toggle" role="group" aria-label="1번 질문 답변">
+          <button type="button" class="qbtn" data-q="1" data-v="y" aria-pressed="false">예</button>
+          <button type="button" class="qbtn" data-q="1" data-v="n" aria-pressed="false">아니오</button>
+        </div>
+      </li>
+      <li class="qcard" data-q="2">
+        <div class="q-period">최근 <b>1년</b> 이내</div>
+        <p class="q-text">질병으로 추가검사(재검사)를 받은 적이 있나요?</p>
+        <div class="q-toggle" role="group" aria-label="2번 질문 답변">
+          <button type="button" class="qbtn" data-q="2" data-v="y" aria-pressed="false">예</button>
+          <button type="button" class="qbtn" data-q="2" data-v="n" aria-pressed="false">아니오</button>
+        </div>
+      </li>
+      <li class="qcard" data-q="3">
+        <div class="q-period">최근 <b>2년</b> 이내</div>
+        <p class="q-text">입원 또는 수술(제왕절개 포함)을 받은 적이 있나요?</p>
+        <div class="q-toggle" role="group" aria-label="3번 질문 답변">
+          <button type="button" class="qbtn" data-q="3" data-v="y" aria-pressed="false">예</button>
+          <button type="button" class="qbtn" data-q="3" data-v="n" aria-pressed="false">아니오</button>
+        </div>
+      </li>
+      <li class="qcard" data-q="4">
+        <div class="q-period">최근 <b>5년</b> 이내</div>
+        <p class="q-text">6대/중대질환(암·뇌졸중·협심증·심근경색·심장판막증·간경화증 등)으로 진단·입원·수술을 받은 적이 있나요?</p>
+        <div class="q-toggle" role="group" aria-label="4번 질문 답변">
+          <button type="button" class="qbtn" data-q="4" data-v="y" aria-pressed="false">예</button>
+          <button type="button" class="qbtn" data-q="4" data-v="n" aria-pressed="false">아니오</button>
+        </div>
+      </li>
+      <li class="qcard" data-q="5">
+        <div class="q-period">최근 <b>5년</b> 이내</div>
+        <p class="q-text">계속하여 7일 이상 치료, 30일 이상 투약, 입원·수술을 받은 적이 있나요?</p>
+        <div class="q-toggle" role="group" aria-label="5번 질문 답변">
+          <button type="button" class="qbtn" data-q="5" data-v="y" aria-pressed="false">예</button>
+          <button type="button" class="qbtn" data-q="5" data-v="n" aria-pressed="false">아니오</button>
+        </div>
+      </li>
+    </ol>
+
+    <section class="qcard q-extra" aria-labelledby="timingTitle">
+      <div class="q-period" id="timingTitle">간편심사 세부 확인 <small>(선택)</small></div>
+      <p class="q-text">입원·수술이 있었던 시기를 하나만 골라 주세요</p>
+      <div class="timing-grid" role="group" aria-label="입원·수술 시기">
+        <button type="button" class="tbtn" data-t="m3" aria-pressed="false">3개월 이내 해당</button>
+        <button type="button" class="tbtn" data-t="y1" aria-pressed="false">1년 이내 해당</button>
+        <button type="button" class="tbtn" data-t="y2" aria-pressed="false">2년 이내 해당</button>
+        <button type="button" class="tbtn" data-t="y3" aria-pressed="false">3년 이내 해당</button>
+        <button type="button" class="tbtn" data-t="y4" aria-pressed="false">4년 이내 해당</button>
+        <button type="button" class="tbtn" data-t="y5" aria-pressed="false">5년 이내 해당</button>
+        <button type="button" class="tbtn tbtn-wide" data-t="none" aria-pressed="false">5년 초과 / 없음</button>
+      </div>
+    </section>
+
+    <section class="chkresult" id="chkResult" aria-live="polite"></section>
+
+    <div class="chk-actions">
+      <button id="chkCopy" class="btn btn-sub" type="button">📋 결과 텍스트 복사</button>
+      <button id="chkReset" class="btn btn-ghost" type="button">🔄 결과 초기화</button>
+    </div>
+    <p class="chk-disc">상담 참고용 자가 체크 기준이며, 실제 인수·가입 가능 여부와 질문 내용은 보험사·상품별 청약서 알릴 의무와 심사 결과를 따릅니다.</p>
+  </section>
 </div>
 
 <!-- ───────────── 한 장 이미지 미리보기 ───────────── -->
